@@ -1,0 +1,5 @@
+# myo-bridge: Python 3.9+ (Windows: 3.13+). Installed into .venv by setup/setup.sh or setup\windows\setup.bat.
+pyserial>=3.5
+python-osc>=1.8
+numpy
+# only for legacy/smoke.py (the 2019 module imports it): pandas

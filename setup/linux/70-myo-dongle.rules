@@ -1,0 +1,9 @@
+# Myo USB dongle (BlueGiga BLED112, USB id 2458:0001), for the sensor2guitar Myo bridge.
+# Installed by setup/linux/install.sh as /etc/udev/rules.d/70-myo-dongle.rules.
+#
+# TAG+="uaccess": whoever is logged in at the desktop may open the dongle, without the dialout group or a new
+#   login. It must sort before 73-seat-late.rules, hence the 70- prefix. (Over SSH, with nobody at the desktop,
+#   use the dialout group instead: sudo usermod -aG dialout $USER, then log in again.)
+# ENV{ID_MM_DEVICE_IGNORE}="1": ModemManager does not probe the dongle as a modem (it would hold the port busy for
+#   a few seconds after every plug-in and send it AT commands).
+SUBSYSTEM=="tty", ATTRS{idVendor}=="2458", ATTRS{idProduct}=="0001", TAG+="uaccess", ENV{ID_MM_DEVICE_IGNORE}="1"
