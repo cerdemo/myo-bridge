@@ -5,7 +5,7 @@ once an armband is set to stream, sends EMG packets on the four EMG characterist
 IMU packets, at each fake armband's own rate. Delivery has a base latency, jitter and occasional stalls that
 release a burst; packets can be lost or repeated at given probabilities. World.drop(mac) cuts a connection.
 
-    world = World([FakeMyo("d0:8d:fc:7f:f5:f1", "SVERM7"), FakeMyo("ef:9d:fd:31:ea:10", "SVERM8")])
+    world = World([FakeMyo("aa:bb:cc:00:00:01", "Myo A"), FakeMyo("aa:bb:cc:00:00:02", "Myo B")])
     d1, d2 = FakeDongle(world), FakeDongle(world)      # d1.port, d2.port: what the bridge opens
 
 Transport: a pseudo-terminal where there is one (macOS, Linux), so the bridge goes through pyserial's real serial

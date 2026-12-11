@@ -1,17 +1,59 @@
 {
-  "_about": "Known Myo armbands. role: fret (left forearm, fretting hand), pick (right forearm, picking hand) or null. emg_rate and imu_rate: median measured rates in the sensor2guitar corpus (data/myo/takes.csv there), used as the clock's starting point. The ten SVERM addresses come from a comment in the recorder's notebooks (github.com/cerdemo/air_model, myo-recorder). The bridge adds armbands it meets and the roles given to them.",
+  "_about": "Armbands this bridge has met, by MAC address. role: left, right or null. Written by the bridge; edit freely while it is not running.",
   "armbands": {
-    "cd:2a:24:45:66:3f": {"name": "SVERM 1", "role": null},
-    "fb:61:d1:12:3e:77": {"name": "SVERM 2", "role": null},
-    "c8:2f:84:e5:88:af": {"name": "SVERM 3", "role": null},
-    "f4:0f:df:81:1e:1b": {"name": "SVERM 4", "role": null},
-    "c9:50:e1:71:71:81": {"name": "SVERM 5", "role": null},
-    "dd:f0:45:ba:5a:ad": {"name": "SVERM 6", "role": null},
-    "d0:8d:fc:7f:f5:f1": {"name": "SVERM 7", "role": "pick", "emg_rate": 199.4707, "imu_rate": 49.9491, "note": "picking arm in 265 corpus takes"},
-    "ef:9d:fd:31:ea:10": {"name": "SVERM 8", "role": "fret", "emg_rate": 199.4706, "imu_rate": 49.9786, "note": "fretting arm in all 315 corpus takes"},
-    "c4:ca:8f:db:03:6b": {"name": "SVERM 9", "role": null},
-    "d4:61:dc:9e:4d:cf": {"name": "SVERM 10", "role": null},
-    "c3:0c:f3:14:d7:f0": {"name": "Myo-1", "role": null, "emg_rate": 199.4698, "imu_rate": 49.8886, "note": "picking arm in 49 corpus takes; left without a role so it does not compete with SVERM 7"},
-    "d9:db:d4:2b:d4:17": {"name": null, "role": null, "note": "in the recorder's fallback address pair"}
+    "cd:2a:24:45:66:3f": {
+      "name": "SVERM 1",
+      "role": null
+    },
+    "fb:61:d1:12:3e:77": {
+      "name": "SVERM 2",
+      "role": null
+    },
+    "c8:2f:84:e5:88:af": {
+      "name": "SVERM 3",
+      "role": null
+    },
+    "f4:0f:df:81:1e:1b": {
+      "name": "SVERM 4",
+      "role": null
+    },
+    "c9:50:e1:71:71:81": {
+      "name": "SVERM 5",
+      "role": null
+    },
+    "dd:f0:45:ba:5a:ad": {
+      "name": "SVERM 6",
+      "role": null
+    },
+    "d0:8d:fc:7f:f5:f1": {
+      "name": "SVERM 7",
+      "role": "right",
+      "emg_rate": 199.4707,
+      "imu_rate": 49.9491
+    },
+    "ef:9d:fd:31:ea:10": {
+      "name": "SVERM 8",
+      "role": "left",
+      "emg_rate": 199.4706,
+      "imu_rate": 49.9786
+    },
+    "c4:ca:8f:db:03:6b": {
+      "name": "SVERM 9",
+      "role": null
+    },
+    "d4:61:dc:9e:4d:cf": {
+      "name": "SVERM 10",
+      "role": null
+    },
+    "c3:0c:f3:14:d7:f0": {
+      "name": "Myo-1",
+      "role": null,
+      "emg_rate": 199.4698,
+      "imu_rate": 49.8886
+    },
+    "d9:db:d4:2b:d4:17": {
+      "name": null,
+      "role": null
+    }
   }
 }

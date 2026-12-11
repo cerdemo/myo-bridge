@@ -1,17 +1,17 @@
-"""Write a take in the corpus's .npz layout (the sensor2guitar repository, README.md, "The pairs").
+"""Write a take as a NumPy .npz file.
 
-Keys as in the corpus:
-  emg_fret, emg_pick   int8, samples x 8
-  imu_fret, imu_pick   float32, samples x 10: quaternion (w,x,y,z), accelerometer (g), gyroscope (deg/s)
+Keys, for each arm (left, right):
+  emg_<arm>            float32, samples x 8: EMG, -1..1 (the Myo's int8 / 128), as sent over OSC
+  imu_<arm>            float32, samples x 10: quaternion (w,x,y,z), accelerometer (g), gyroscope (deg/s)
   <stream>_valid       bool per sample, false where a sample was lost (the row is zero)
   <stream>_t0, <stream>_rate   sample k is at t0 + k / rate seconds after the time origin
-  beats_s, audio_sr, audio_samples   empty / 0: the bridge records no audio
-The corpus's time origin is the first audio sample. Here it is the start of the recording, given as
-t_ref_unix (Unix time on the bridge machine). Extra keys: <stream>_arrival (packet arrival time, s after the
-origin, NaN where lost), mac_fret, mac_pick, emg_mode.
+  <stream>_arrival     packet arrival time, s after the origin, NaN where lost
+  t_ref_unix           the time origin: the start of the recording, Unix time on the bridge machine
+  mac_<arm>, emg_mode
+<stream> is one of emg_left, emg_right, imu_left, imu_right.
 
-t0 and rate come from the lower envelope of arrival time against sample number over the whole take, as
-sensor2guitar's tools/preprocess.py does for the corpus, so the corpus's sensor-to-audio lag applies in the same way.
+t0 and rate come from the lower envelope of arrival time against sample number over the whole take: the
+earliest arrivals are the least delayed, so they give the best estimate of when each sample was taken.
 """
 import os
 import re
@@ -20,7 +20,7 @@ import time
 
 import numpy as np
 
-STREAMS = [("emg", "fret"), ("emg", "pick"), ("imu", "fret"), ("imu", "pick")]
+STREAMS = [("emg", "left"), ("emg", "right"), ("imu", "left"), ("imu", "right")]
 NOMINAL = {"emg": 200.0, "imu": 50.0}
 
 
@@ -78,13 +78,12 @@ class Recorder:
             if not self.active:
                 return None
             self.active = False
-            out = dict(t_ref_unix=np.float64(self.t_ref), beats_s=np.zeros(0), audio_sr=np.int64(0),
-                       audio_samples=np.int64(0), emg_mode=np.array(self.emg_mode))
-            for arm in ("fret", "pick"):
+            out = dict(t_ref_unix=np.float64(self.t_ref), emg_mode=np.array(self.emg_mode))
+            for arm in ("left", "right"):
                 out["mac_" + arm] = np.array(self.macs.get(arm) or "")
             for (stream, arm), (ks, ts, vs) in self.buf.items():
                 key = "%s_%s" % (stream, arm)
-                width, dtype = (8, np.int8) if stream == "emg" else (10, np.float32)
+                width, dtype, scale = (8, np.float32, 1 / 128.0) if stream == "emg" else (10, np.float32, 1.0)
                 if len(ks) < 2:
                     out[key] = np.zeros((0, width), dtype)
                     out[key + "_valid"] = np.zeros(0, bool)
@@ -93,7 +92,7 @@ class Recorder:
                     continue
                 k = np.asarray(ks, np.int64)
                 t = np.asarray(ts, np.float64) - self.t_ref
-                v = np.asarray(vs, dtype=np.float64)
+                v = np.asarray(vs, dtype=np.float64) * scale
                 t0, rate = envelope_clock(k, t, (rates or {}).get((stream, arm)) or NOMINAL[stream])
                 k0 = int(k.min())
                 n = int(k.max()) - k0 + 1

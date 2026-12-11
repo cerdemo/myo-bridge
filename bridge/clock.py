@@ -1,9 +1,9 @@
-"""Sample times from the sample count, live (task 8).
+"""Sample times from the sample count, live.
 
 Packets arrive in bursts (USB and Bluetooth delays of 5-30 ms, sometimes more). The armband samples at a fixed
 rate, so sample k is given the time  t(k) = a + k / rate  on the receiving machine's clock, where the line is the
-lower envelope of arrival time against k: the least-delayed packets. This is the live form of what
-sensor2guitar's tools/preprocess.py does offline for the corpus, so the sensor-to-audio lag measured there keeps its meaning.
+lower envelope of arrival time against k: the least-delayed packets. The recorder fits the same line offline over
+a whole take (bridge/recorder.py).
 
 k counts lost samples too. Losses are found two ways:
 - EMG comes on four characteristics in turn (turns=4). A skipped turn is an exact count of lost packets, modulo 4;
@@ -194,7 +194,9 @@ class StreamClock:
         if not self.fitted:
             flags |= FLAG_WARMUP
 
-        return k, flags, [self.t_of(k + j) for j in range(self.pp)]
+        # the envelope pins a packet's earliest arrival to its first sample k; the packet is sent after its last
+        # sample, so the last one gets that time and the earlier ones a period before each (as the recorder's fit)
+        return k, flags, [self.t_of(k + j - (self.pp - 1)) for j in range(self.pp)]
 
     def _feed(self, t, k):
         """Use a settled packet for the model: lower the envelope if it came earlier, keep its residual."""

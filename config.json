@@ -1,5 +1,5 @@
 {
-  "_about": "Myo bridge settings. Copy to another file and pass it with --config to change them. See README.md for the OSC scheme.",
+  "_about": "Myo bridge settings. See README.md for every key and the OSC addresses. Edit, or copy to another file and pass it with --config.",
   "prefix": "/myo",
   "emg_mode": "filtered",
   "scan_seconds": 3.0,
@@ -10,9 +10,9 @@
   "vibrate_on_connect": 1,
   "command": {"host": "0.0.0.0", "port": 9010},
   "destinations": [
-    {"name": "engine", "host": "127.0.0.1", "port": 9000, "scheme": "myo", "time": "double", "enabled": true},
-    {"name": "max-legacy", "host": "127.0.0.1", "port": 3000, "scheme": "legacy", "enabled": false}
+    {"name": "main", "host": "127.0.0.1", "port": 9000, "scheme": "myo", "timing": false, "enabled": true},
+    {"name": "legacy", "host": "127.0.0.1", "port": 3000, "scheme": "legacy", "enabled": false}
   ],
-  "legacy_index": {"pick": 0, "fret": 1},
+  "legacy_index": {"left": 0, "right": 1},
   "record_dir": "recordings"
 }

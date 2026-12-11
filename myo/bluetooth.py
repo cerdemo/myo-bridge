@@ -1,7 +1,7 @@
 #
 # Original work Copyright (c) 2014 Danny Zhu
 # Modified work Copyright (c) 2017 Alvaro Villoslada, Fernando Cosentino
-# Adapted for the sensor2guitar Myo bridge, 2026: time-outs, arrival times, scan parsing keyed by MAC address,
+# Adapted for myo-bridge, 2026: time-outs, arrival times, scan parsing keyed by MAC address,
 # dongle discovery by USB id on macOS, Linux and Windows, events dispatched once.
 #
 # Licensed under the MIT license. See the LICENSE file for details.
@@ -19,6 +19,8 @@ Changes from the 2019 module (legacy/myo/bluetooth.py):
 - portable across operating systems: the read time-out is set once, not before every read (on Windows each change
   rewrites the port's whole configuration); no DSR flow control on Windows (pyserial's dsrdtr only leaves DTR
   alone on macOS and Linux, but on Windows it makes every write wait for a DSR signal); writes have a time-out;
+  on macOS and Linux the port is locked (exclusive), so a second program that opens it gets "busy" instead of
+  quietly taking bytes from the running bridge (Windows locks COM ports anyway);
   a port that will not open raises an error that names the usual cause on this system (open_hint). The port
   may also be a pyserial URL, e.g. socket://127.0.0.1:7001 for the simulated dongle (tools/fake_dongle.py).
 """
@@ -69,14 +71,14 @@ def open_hint(port, exc):
         if e == errno.EACCES:
             return ("no permission for %s: run setup/linux/install.sh once (udev rule), or "
                     "'sudo usermod -aG dialout $USER' and log in again. See README.md." % port)
-        if e == errno.EBUSY:
-            return ("%s is busy: another bridge has it, or ModemManager is probing it "
+        if e in (errno.EBUSY, errno.EAGAIN, errno.EWOULDBLOCK) or "exclusively lock" in text:
+            return ("%s is busy: another bridge (or scan, doctor) has it, or ModemManager is probing it "
                     "(setup/linux/install.sh stops that)." % port)
         if e == errno.ENOENT:
             return "%s is gone: was the dongle unplugged?" % port
     elif sys.platform == "darwin":
-        if e == errno.EBUSY or "resource busy" in text:
-            return "%s is busy: another bridge or a virtual machine has the dongle." % port
+        if e in (errno.EBUSY, errno.EAGAIN, errno.EWOULDBLOCK) or "resource busy" in text or "exclusively lock" in text:
+            return "%s is busy: another bridge (or scan, doctor) or a virtual machine has the dongle." % port
         if e == errno.ENOENT:
             return "%s is gone: was the dongle unplugged?" % port
     return ""
@@ -84,10 +86,13 @@ def open_hint(port, exc):
 
 def open_port(port, baudrate=115200):
     """Open the dongle's serial port (a device name or a pyserial URL). Raises serial.SerialException with a hint."""
+    extra = {}
+    if sys.platform != "win32" and "://" not in port:
+        extra["exclusive"] = True  # flock: a second bridge, scan or doctor cannot share the port
     try:
         return serial.serial_for_url(port, baudrate=baudrate, timeout=READ_SLICE, write_timeout=1.0,
                                      # 2019 setting kept on macOS and Linux (there it only leaves DTR alone)
-                                     dsrdtr=(sys.platform != "win32"))
+                                     dsrdtr=(sys.platform != "win32"), **extra)
     except serial.SerialException as exc:
         hint = open_hint(port, exc)
         if hint:

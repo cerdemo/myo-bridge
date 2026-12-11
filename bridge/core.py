@@ -1,8 +1,10 @@
 """The bridge: find the dongles, find the armbands, give each role an armband and a dongle, keep them connected.
 
-Roles come from the registry, by MAC address. Which dongle takes which armband does not matter, so the order of
-the serial ports and of the scan results has no effect on the roles. An armband not in the registry (or without a
-role) is offered for a free role: it vibrates and the owner says which arm buzzed; the answer is saved.
+Roles (left, right) come from the registry, by MAC address. Which dongle takes which armband does not matter, so
+the order of the serial ports and of the scan results has no effect on the roles. An armband not in the registry
+(or without a role) takes a free role on its own: the strongest signal first, left before right. The choice is
+saved, so the same armband keeps its side next time. `swap` (command line or OSC) exchanges the two sides;
+`assign` asks, armband by armband, while each one vibrates.
 """
 import threading
 import time
@@ -16,10 +18,9 @@ from .settings import ROLES, norm_mac
 
 
 class Bridge:
-    def __init__(self, cfg, registry, ports=None, ask=None, log=print):
-        """ports: serial ports to use (default: every dongle found). ask: function(question) -> answer, for
-        identifying unknown armbands; None: never ask."""
-        self.cfg, self.registry, self.log, self.ask = cfg, registry, log, ask
+    def __init__(self, cfg, registry, ports=None, log=print):
+        """ports: serial ports to use (default: every dongle found)."""
+        self.cfg, self.registry, self.log = cfg, registry, log
         self.out = OscOut(cfg)
         self.recorder = Recorder(cfg["record_dir"], cfg["emg_mode"])
         if ports is None:
@@ -74,12 +75,13 @@ class Bridge:
         for l in self.links:
             l.start()
         self.log("dongles: " + ", ".join(l.port for l in self.links))
-        self.connect_missing(ask=self.ask)
+        self.connect_missing()
         self._start_server()
         threading.Thread(target=self._supervise, daemon=True, name="supervisor").start()
 
-    def connect_missing(self, ask=None, found=None):
-        """Give each missing role an armband in range: from the registry first, then (if ask) by asking."""
+    def connect_missing(self, found=None):
+        """Give each missing role an armband in range: the one the registry gives that role first, else an armband
+        without a role (strongest signal first), which then keeps the role in the registry."""
         missing = self.missing_roles()
         if not missing or not self.free_links():
             return
@@ -97,13 +99,19 @@ class Bridge:
                 self.log("several armbands with role %s in range; taking the strongest, %s" % (role, best["mac"]))
             best["held"] = True
             self.free_links()[0].assign(best["mac"], role)
-        if ask is not None:
-            unknown = sorted((d for d in found.values() if not d["held"] and d["role"] not in ROLES),
-                             key=lambda d: -d["rssi"])
-            for d in unknown:
-                if not self.missing_roles() or not self.free_links():
-                    break
-                self.identify(d["mac"], ask, d.get("name"))
+        unknown = sorted((d for d in found.values() if not d["held"] and d["role"] not in ROLES),
+                         key=lambda d: -d["rssi"])
+        for d in unknown:
+            missing = self.missing_roles()
+            if not missing or not self.free_links():
+                break
+            role = missing[0]
+            name = (self.registry.get(d["mac"]) or {}).get("name") or d.get("name")
+            self.registry.set(d["mac"], role=role, name=name)
+            d["held"], d["role"] = True, role
+            self.free_links()[0].assign(d["mac"], role)
+            self.log("new armband %s (%s) is %s; saved. Wrong side? python -m bridge swap, or OSC %s/swap" % (
+                d["mac"], name or "no name", role, self.cfg["prefix"].rstrip("/")))
 
     def identify(self, mac, ask, ble_name=None):
         """Connect an armband, vibrate it, ask which arm buzzed, save the answer in the registry."""
@@ -116,12 +124,12 @@ class Bridge:
         name = ble_name or (self.registry.get(mac) or {}).get("name")
         while True:
             link.vibrate(2)
-            a = (ask("Armband %s (%s) is vibrating. Which arm is it on? [f]ret (left) / [p]ick (right) / "
-                     "[a]gain / [n]either: " % (mac, name or "no name")) or "").strip().lower()[:1]
+            a = (ask("Armband %s (%s) is vibrating. Which arm is it on? [l]eft / [r]ight / [a]gain / [n]either: "
+                     % (mac, name or "no name")) or "").strip().lower()[:1]
             if a == "a":
                 continue
             break
-        role = {"f": "fret", "p": "pick"}.get(a)
+        role = {"l": "left", "r": "right"}.get(a)
         if role is None or role not in self.missing_roles():
             if role is not None:
                 self.log("role %s is already held" % role)
@@ -141,7 +149,7 @@ class Bridge:
             if self.missing_roles() and self.free_links() and time.time() - t_scan > 5.0:
                 t_scan = time.time()
                 try:
-                    self.connect_missing(ask=None)
+                    self.connect_missing()
                 except Exception as e:  # keep supervising
                     self.log("supervisor: %s" % e)
 
@@ -162,7 +170,8 @@ class Bridge:
             d.map("%s/%s/vibrate" % (P, role), bg(lambda addr, *a, role=role: self.vibrate(role, *a)))
         d.map(P + "/vibrate", bg(lambda addr, *a: [self.vibrate(r, *a) for r in ROLES]))
         d.map(P + "/scan", bg(lambda addr, *a: self.scan(*a)))
-        d.map(P + "/connect", bg(lambda addr, *a: self.connect_missing(ask=None)))
+        d.map(P + "/connect", bg(lambda addr, *a: self.connect_missing()))
+        d.map(P + "/swap", bg(lambda addr, *a: self.swap()))
         d.map(P + "/status", bg(lambda addr, *a: self.send_status()))
         d.map(P + "/record/start", bg(lambda addr, *a: self.record_start(*a)))
         d.map(P + "/record/stop", bg(lambda addr, *a: self.record_stop()))
@@ -180,6 +189,17 @@ class Bridge:
             fn(*a)
         except Exception as e:
             self.log("command failed: %s" % e)
+
+    def swap(self):
+        """Exchange left and right: in the registry, and on the links now streaming."""
+        self.registry.swap()
+        held = [(l, l.role) for l in self.links if l.role in ROLES]
+        for l, _ in held:
+            l.release_role()
+        for l, role in held:
+            l.assign(l.mac, ROLES[1 - ROLES.index(role)])
+        self.log("swapped: " + (", ".join("%s is %s" % (l.mac, l.role) for l, _ in held) or "no armband connected"))
+        self.send_status()
 
     def vibrate(self, role, kind=1):
         l = self.link_for(role)

@@ -3,7 +3,7 @@
 # Modified work Copyright (c) 2017 Alvaro Villoslada, Fernando Cosentino
 # More modications by Charles P. Martin, 2017.
 # Edit for recording two Myos with audio by Qichao Lan and Cagri Erdem, 2019.
-# Adapted for the sensor2guitar Myo bridge (macOS on ARM and Linux), 2026.
+# Adapted for myo-bridge (macOS on ARM, Linux, Windows), 2026.
 #
 # Licensed under the MIT license. See the LICENSE file for details.
 #

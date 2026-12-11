@@ -1,4 +1,4 @@
-# Myo USB dongle (BlueGiga BLED112, USB id 2458:0001), for the sensor2guitar Myo bridge.
+# Myo USB dongle (BlueGiga BLED112, USB id 2458:0001), for myo-bridge.
 # Installed by setup/linux/install.sh as /etc/udev/rules.d/70-myo-dongle.rules.
 #
 # TAG+="uaccess": whoever is logged in at the desktop may open the dongle, without the dialout group or a new

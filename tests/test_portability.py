@@ -88,7 +88,7 @@ def test_take_names():
 def test_doctor_on_fake_dongle():
     from fake_dongle import World, FakeMyo, FakeDongle
     from bridge import doctor
-    d = FakeDongle(World([FakeMyo("d0:8d:fc:7f:f5:f1", "SVERM7")]))
+    d = FakeDongle(World([FakeMyo("aa:bb:cc:00:00:01", "Myo A")]))
 
     class Port:
         device, hwid, location, description = d.port, "USB VID:PID=2458:0001 (simulated)", "sim", "fake"

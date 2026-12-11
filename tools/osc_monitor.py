@@ -1,9 +1,10 @@
-"""Receive the bridge's OSC and report, once a second, per address: message rate; per data stream: sample rate from
-the sequence numbers, lost samples (sequence jumps), and the delay from sample time to arrival here.
+"""Receive the bridge's OSC and report, once a second, per address: message rate and the last values.
 
     .venv/bin/python tools/osc_monitor.py --port 9000 [--seconds 60] [--json out.json] [--quiet]
 
-Works for the "myo" scheme (and counts messages of any other address, e.g. the legacy preset's /emg0).
+With a destination that has "timing": true (config.json), it also reports per data stream: sample rate from the
+sequence numbers, lost samples (sequence jumps), and the delay from sample time to arrival here. Without timing it
+counts messages only. Other addresses (e.g. the legacy scheme's /emg0) are counted too.
 """
 import argparse
 import collections
@@ -46,14 +47,20 @@ def decode(data):
 class Stream:
     def __init__(self):
         self.n = 0
+        self.t_first = self.t_last = None   # arrival here of the first and last message
         self.first_seq = self.last_seq = None
         self.lost = 0
         self.backwards = 0
         self.flags = collections.Counter()
         self.delay = []   # arrival here - sample time (only meaningful on the same machine, time "double")
 
-    def add(self, now, t, ta, seq, flags):
+    def count(self, now):
         self.n += 1
+        if self.t_first is None:
+            self.t_first = now
+        self.t_last = now
+
+    def add(self, now, t, seq, flags):
         if self.last_seq is not None:
             if seq > self.last_seq + 1:
                 self.lost += seq - self.last_seq - 1
@@ -94,8 +101,12 @@ def main():
                 total[addr] += 1
                 last_vals[addr] = a
                 parts = addr.strip("/").split("/")
-                if len(parts) == 3 and parts[2] in ("emg", "acc") and len(a) >= 4:
-                    streams[(parts[1], "emg" if parts[2] == "emg" else "imu")].add(now, a[0], a[1], a[2], a[3])
+                if len(parts) == 3 and parts[2] in ("emg", "acc"):
+                    s = streams[(parts[1], "emg" if parts[2] == "emg" else "imu")]
+                    s.count(now)
+                    timing = len(a) >= 4 and isinstance(a[1], int) and isinstance(a[2], int)  # t seq flags values
+                    if timing:
+                        s.add(now, a[0], a[1], a[2])
         except socket.timeout:
             pass
         if now - t_print >= 1.0:
@@ -110,8 +121,9 @@ def main():
                 for (arm, kind), s in sorted(streams.items()):
                     d = sorted(s.delay[-500:])
                     med = 1000 * d[len(d) // 2] if d else float("nan")
-                    print("  %s %s: lost %d, seq backwards %d, flags %s, delay sample->here median %.1f ms" % (
-                        arm, kind, s.lost, s.backwards, dict(s.flags), med))
+                    if s.first_seq is not None:
+                        print("  %s %s: lost %d, seq backwards %d, flags %s, delay sample->here median %.1f ms" % (
+                            arm, kind, s.lost, s.backwards, dict(s.flags), med))
             counts.clear()
             if args.seconds and now - t0 >= args.seconds:
                 break
@@ -119,10 +131,12 @@ def main():
     for (arm, kind), s in streams.items():
         span = (s.last_seq - s.first_seq + 1) if s.first_seq is not None else 0
         d = sorted(s.delay)
+        dur = (s.t_last - s.t_first) if s.n > 1 else 0
         res["%s_%s" % (arm, kind)] = dict(
-            messages=s.n, seq_span=span, lost=s.lost, seq_backwards=s.backwards,
+            messages=s.n, seconds=dur, message_rate_hz=(s.n - 1) / dur if dur else 0,
+            seq_span=span, lost=s.lost, seq_backwards=s.backwards,
             flags={str(k): v for k, v in s.flags.items()},
-            rate_hz=span / (time.time() - t0) if span else 0,
+            sample_rate_hz=(span - 1) / dur if span and dur else None,
             delay_ms_median=1000 * d[len(d) // 2] if d else None,
             delay_ms_p95=1000 * d[int(0.95 * (len(d) - 1))] if d else None)
     res["addresses"] = dict(total)

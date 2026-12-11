@@ -23,7 +23,7 @@ class Link(threading.Thread):
         self.bt = None
         self.myo = None
         self.mac = None            # armband this link should hold
-        self.role = None           # fret, pick, or None (connected but not publishing: being identified)
+        self.role = None           # left, right, or None (connected but not publishing: being identified)
         self.state = "idle"
         self.cmds = queue.Queue()
         self.stop_flag = False
@@ -74,6 +74,12 @@ class Link(threading.Thread):
             self._next_attempt = 0.0
             if self.myo is not None and self.myo.conn is not None and role:
                 self._set_state("streaming")
+        return self.call(do)
+
+    def release_role(self):
+        """Stop publishing, stay connected (the first half of a swap)."""
+        def do():
+            self.role = None
         return self.call(do)
 
     def release(self):
@@ -189,8 +195,8 @@ class Link(threading.Thread):
             return
         k, flags, times = r
         v = struct.unpack("<16b", payload)
-        self.out.emg(self.role, times[0], t, k, flags, v[:8])
-        self.out.emg(self.role, times[1], t, k + 1, flags & FLAG_WARMUP, v[8:])
+        self.out.emg(self.role, times[0], k, flags, v[:8])
+        self.out.emg(self.role, times[1], k + 1, flags & FLAG_WARMUP, v[8:])
         self._n_stats[0] += 2
         rec = self.recorder
         if rec is not None and rec.active:
@@ -206,7 +212,7 @@ class Link(threading.Thread):
         quat = tuple(x / ORIENTATION_SCALE for x in v[:4])
         acc = tuple(x / ACCELEROMETER_SCALE for x in v[4:7])
         gyro = tuple(x / GYROSCOPE_SCALE for x in v[7:10])
-        self.out.imu(self.role, times[0], t, k, flags, quat, acc, gyro)
+        self.out.imu(self.role, times[0], k, flags, quat, acc, gyro)
         self._n_stats[1] += 1
         rec = self.recorder
         if rec is not None and rec.active:

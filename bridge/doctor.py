@@ -95,6 +95,12 @@ def check_packages(r):
             r.fail("%s missing" % name, "pip install -r requirements.txt (in the venv)")
             continue
         ver = getattr(m, "__version__", "")
+        if not ver:
+            try:
+                from importlib.metadata import version
+                ver = version(name)
+            except Exception:  # noqa: BLE001 the version is only shown
+                ver = ""
         if need and ver and tuple(int(x) for x in ver.split(".")[:2]) < need:
             r.fail("%s %s is too old" % (name, ver), "pip install -U %s" % name)
         else:
@@ -145,7 +151,7 @@ def check_dongles(r, try_open=True):
                     if sys.platform == "win32" else "")))
         return
     if len(ds) == 1:
-        r.warn("one dongle found; the duo uses two (one per armband)")
+        r.warn("one dongle found: enough for one armband; two armbands need two dongles")
     for p in ds:
         what = "%s  %s  location %s" % (p.device, p.hwid, p.location)
         if not try_open:
@@ -154,7 +160,11 @@ def check_dongles(r, try_open=True):
         try:
             bt = BT(tty=p.device, baudrate=115200, timeout=0.05)
         except Exception as e:  # noqa: BLE001 the message carries the hint
-            r.fail(what + ": will not open", str(e))
+            if "busy" in str(e).lower():
+                r.warn(what + ": in use by another program (a running bridge?)",
+                       "run the doctor with --no-open while a bridge runs, or stop the other program")
+            else:
+                r.fail(what + ": will not open", str(e))
             continue
         try:
             bt.send_command(6, 4, timeout=1.0)  # gap end_procedure: any answer proves the dongle talks
